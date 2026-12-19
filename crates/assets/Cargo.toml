@@ -1,4 +1,5 @@
 [package]
+workspace = "../.."
 name = "gpui-kit-assets"
 description = "Default bundled assets for GPUI Kit."
 keywords = ["desktop", "gpui", "shadcn", "ui", "uikit"]

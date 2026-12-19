@@ -1,4 +1,5 @@
 [package]
+workspace = "../.."
 description = "GPUI Component: the styled component library of GPUI Kit, with 60+ desktop UI components for GPUI."
 keywords = ["desktop", "gpui", "shadcn", "ui", "uikit"]
 license = "Apache-2.0"

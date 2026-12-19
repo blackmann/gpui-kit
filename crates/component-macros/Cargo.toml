@@ -1,4 +1,5 @@
 [package]
+workspace = "../.."
 name = "gpui-component-macros"
 description = "Procedural macros for GPUI Component, the styled layer of GPUI Kit."
 version = "1.0.0"

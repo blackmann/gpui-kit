@@ -1,4 +1,5 @@
 [package]
+workspace = "../.."
 name = "gpui-kit"
 version = "1.0.0"
 description = "GPUI Kit: one dependency for building desktop applications with GPUI, GPUI Base, GPUI Component and default assets."
