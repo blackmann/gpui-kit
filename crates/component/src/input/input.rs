@@ -650,7 +650,9 @@ impl Input {
         search_panel: Option<AnyElement>,
         _: &Window,
     ) -> impl IntoElement {
-        v_flex().size_full().children(search_panel).child(
+        // (chat) The find bar floats over the editor's corner: after the
+        // text, so it's drawn above it.
+        v_flex().relative().size_full().child(
             div().relative().flex_1().child(match input_state {
                 TextInputState::Editor(state) => BaseEditor::new(&state)
                     .with_line_number_renderer(gutter_style)
@@ -658,6 +660,7 @@ impl Input {
                 state => state.into_any_element(),
             }),
         )
+        .children(search_panel)
     }
 }
 

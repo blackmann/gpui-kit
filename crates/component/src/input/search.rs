@@ -3,9 +3,9 @@ use rust_i18n::t;
 use std::ops::Range;
 
 use gpui::{
-    App, AppContext as _, Context, Empty, Entity, FocusHandle, Focusable, Half,
+    App, AppContext as _, Context, Empty, Entity, FocusHandle, Focusable,
     InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render, Styled, Subscription,
-    WeakEntity, Window, actions, div, prelude::FluentBuilder as _,
+    WeakEntity, Window, actions, div, prelude::FluentBuilder as _, px,
 };
 
 use crate::{
@@ -354,8 +354,11 @@ impl<M: crate::input::overlay::OverlayMode> Render for SearchPanel<M> {
             self.session.replace_mode = false;
         }
 
+        // (chat) A small bar floating over the editor's top corner, as chat's
+        // own find bars do, in place of a strip across its top.
         v_flex()
             .id("search-panel")
+            .debug_selector(|| "search-panel".into())
             .occlude()
             .track_focus(&self.focus_handle(cx))
             .key_context(CONTEXT)
@@ -366,13 +369,18 @@ impl<M: crate::input::overlay::OverlayMode> Render for SearchPanel<M> {
             .on_action(cx.listener(Self::on_action_replace))
             .font_family(cx.theme().font_family.clone())
             .items_center()
-            .py_2()
-            .px_3()
-            .w_full()
+            .absolute()
+            .top_2()
+            .right(px(18.))
+            .w(px(380.))
+            .max_w_full()
+            .py_1()
+            .px_2()
             .gap_1()
             .bg(cx.theme().tokens.popover)
-            .border_b_1()
-            .rounded(cx.theme().radius.half())
+            .border_1()
+            .rounded(px(8.))
+            .shadow_md()
             .border_color(cx.theme().border)
             .child(
                 h_flex()
