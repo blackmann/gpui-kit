@@ -463,6 +463,8 @@ pub struct InputBaseState<M: InputModeKind> {
     /// The display rows version the spacer provider was last asked at, `None`
     /// when it must be asked again.
     pub(super) spacers_asked: Option<usize>,
+    /// (chat) What the app draws in and around the text.
+    pub(crate) app_elements: super::app_elements::AppElements,
     pub(super) undo_manager: UndoManager,
     pub(super) inline_tokens: Option<Box<super::inline_tokens::InlineTokenStore>>,
     pub(super) pending_token: Option<super::InlineToken>,
@@ -1075,6 +1077,7 @@ impl<M: InputModeKind> InputBaseState<M> {
             text: "".into(),
             display_map: DisplayMap::new(text_style.font(), window.rem_size(), None),
             spacers_asked: None,
+            app_elements: Default::default(),
             search_session: super::SearchSession::default(),
             search_activation_revision: 0,
             searchable: false,

@@ -10,6 +10,8 @@ use gpui::App;
 /// Character used by masked editor modes.
 pub(crate) const MASK_CHAR: char = '•';
 
+#[path = "editor/app_elements.rs"]
+mod app_elements;
 #[path = "editor/auto_close.rs"]
 mod auto_close;
 mod base;
@@ -97,6 +99,7 @@ pub(crate) fn init(cx: &mut App) {
 
 pub use crate::number_input::{NumberInputEvent, NumberStep};
 pub use base::{InputBase, InputContextMenuCapabilities, InputStyles};
+pub use app_elements::{BlockRow, GutterBuilder, GutterRow, GutterSlot, RowBuilder};
 pub use blink_cursor::CursorBlink;
 pub use cursor::Selection;
 pub use decorations::{

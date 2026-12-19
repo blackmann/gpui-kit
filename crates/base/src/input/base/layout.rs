@@ -111,6 +111,9 @@ pub(super) struct LastLayout {
     /// line numbers, zero without a gutter decoration collection. Part of
     /// `line_number_width`.
     pub(super) gutter_decorations_width: Pixels,
+    /// (chat) The widths of the app's outer and inner gutter slots. Part of
+    /// `line_number_width`.
+    pub(super) app_slot_widths: (Pixels, Pixels),
     /// The buffer row that inline completion ghost lines follow, and their height.
     pub(super) ghost_lines: Option<(usize, Pixels)>,
     /// How many spacer rows stand above and below each laid-out row, in

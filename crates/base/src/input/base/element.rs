@@ -1,6 +1,6 @@
 use crate::input::{
-    DiagnosticColors, DiagnosticEntry, DiagnosticSeverity, DiagnosticTag, DisplayMap,
-    EditorLineNumberRenderer, FoldRange, InputExtras as _, InputModeKind, OverviewRulerLane,
+    BlockRow, DiagnosticColors, DiagnosticEntry, DiagnosticSeverity, DiagnosticTag, DisplayMap,
+    EditorLineNumberRenderer, FoldRange, GutterRow, InputExtras as _, InputModeKind, OverviewRulerLane,
 };
 use gpui::Corners;
 use gpui::Half;
@@ -909,7 +909,7 @@ pub(super) fn gutter_column(
         .gutter_order
         .iter()
         .take_while(|&&other| other != column)
-        .fold(last_layout.gutter_gap, |inset, &other| inset + width(other));
+        .fold(last_layout.gutter_gap + last_layout.app_slot_widths.1, |inset, &other| inset + width(other));
     (
         gutter_column_x(last_layout, inset, width(column)),
         width(column),
@@ -930,6 +930,8 @@ fn line_number_column_width(last_layout: &LastLayout, folding: bool) -> Pixels {
         - last_layout.gutter_decorations_width
         - last_layout.gutter_gap
         - fold_column_width(folding)
+        - last_layout.app_slot_widths.0
+        - last_layout.app_slot_widths.1
 }
 
 /// Return the x of a gutter column `inset` from the text, relative to the input bounds.
@@ -1162,6 +1164,14 @@ fn empty_bottom_height(
 struct FoldedLines {
     backgrounds: Vec<PaintQuad>,
     placeholders: Vec<AnyElement>,
+}
+
+/// (chat) The app's elements, laid out for this frame.
+#[derive(Default)]
+struct AppElementLayout {
+    gutter: Vec<AnyElement>,
+    spacers: Vec<AnyElement>,
+    line_end: Option<AnyElement>,
 }
 
 /// Layout information for fold icons.
@@ -2038,8 +2048,9 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             line_number_width += FOLD_ICON_HITBOX_WIDTH
         }
 
+        let (outer, inner) = state.app_elements.slot_widths();
         (
-            line_number_width + Self::gutter_decorations_width(state),
+            line_number_width + Self::gutter_decorations_width(state) + outer + inner,
             gap,
         )
     }
@@ -2570,6 +2581,79 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             folded_lines.placeholders.push(placeholder);
         }
         folded_lines
+    }
+
+    /// (chat) Lay out what the app draws in and around the text: its gutter
+    /// slots for each visible line, what fills the spacer rows above a line,
+    /// and the element after one line's end. Gutter slots and spacer rows hold
+    /// still under horizontal scrolling, as the gutter does.
+    fn layout_app_elements(
+        &self,
+        original_x: Pixels,
+        bounds: &Bounds<Pixels>,
+        last_layout: &LastLayout,
+        active_row: Option<usize>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AppElementLayout {
+        let mut layout = AppElementLayout::default();
+        let elements = self.state.read(cx).app_elements.clone();
+        if elements.outer.is_none() && elements.inner.is_none() && elements.spacer.is_none() && elements.line_end.is_none() {
+            return layout;
+        }
+        let line_height = last_layout.line_height;
+        let (outer, inner) = last_layout.app_slot_widths;
+        let gutter_x = original_x + last_layout.gutter_origin_x;
+        let text_left = last_layout.text_origin_x;
+        let rows: Vec<_> = last_layout.row_extents().collect();
+        for (ix, (&row, &(top, height))) in last_layout.visible_buffer_lines.iter().zip(&rows).enumerate() {
+            let at = GutterRow { row, current: active_row == Some(row) };
+            for (slot, x, width) in [
+                (&elements.outer, gutter_x, outer),
+                (&elements.inner, gutter_x + last_layout.line_number_width - inner, inner),
+            ] {
+                let Some(mut element) = slot.as_ref().and_then(|slot| slot.build(at, window, cx)) else {
+                    continue;
+                };
+                element.prepaint_as_root(
+                    point(x, bounds.origin.y + top),
+                    size(gpui::AvailableSpace::Definite(width), gpui::AvailableSpace::Definite(height)),
+                    window,
+                    cx,
+                );
+                layout.gutter.push(element);
+            }
+            let (above, _) = last_layout.spacers(ix);
+            if let Some(render) = elements.spacer.as_ref()
+                && above > px(0.)
+            {
+                let mut element = render(BlockRow { row, text_left, line_height }, window, cx);
+                element.prepaint_as_root(
+                    point(original_x, bounds.origin.y + top - above),
+                    size(gpui::AvailableSpace::Definite(bounds.size.width), gpui::AvailableSpace::Definite(above)),
+                    window,
+                    cx,
+                );
+                layout.spacers.push(element);
+            }
+            if let Some((line_end_row, render)) = elements.line_end.as_ref()
+                && *line_end_row == row
+                && let Some(line) = last_layout.lines.get(ix)
+                && let Some(last) = line.wrapped_lines.last()
+            {
+                let rows = line.wrapped_lines.len();
+                let end = line.row_x(rows - 1, last_layout.content_width) + last.width;
+                let mut element = render(BlockRow { row, text_left, line_height }, window, cx);
+                element.prepaint_as_root(
+                    bounds.origin + point(text_left + end, top + (rows - 1) * line_height),
+                    size(gpui::AvailableSpace::MinContent, line_height.into()),
+                    window,
+                    cx,
+                );
+                layout.line_end = Some(element);
+            }
+        }
+        layout
     }
 
     /// Ask the spacer provider for the spacers of every line, when the rows have
@@ -3855,6 +3939,7 @@ pub(super) struct PrepaintState {
     /// Fold icon layout data
     fold_icon_layout: FoldIconLayout,
     folded_lines: FoldedLines,
+    app_elements: AppElementLayout,
     /// Line decoration layout data
     line_decoration_layout: LineDecorationLayout,
     /// (top, height, color) of the spacer rows that have a background, top
@@ -4304,6 +4389,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             gutter_gap,
             gutter_icon_width: Self::gutter_icon_width(state, line_height),
             gutter_decorations_width: Self::gutter_decorations_width(state),
+            app_slot_widths: state.app_elements.slot_widths(),
             ghost_lines: None,
             spacer_rows,
             gutter_side,
@@ -4757,6 +4843,8 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             )));
         let fold_icon_layout =
             self.layout_fold_icons(original_x, &bounds, &last_layout, window, cx);
+        let app_elements =
+            self.layout_app_elements(original_x, &bounds, &last_layout, active_row, window, cx);
         let folded_lines = self.layout_folded_lines(
             original_x,
             &bounds,
@@ -4901,6 +4989,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             indent_guides_path,
             fold_icon_layout,
             folded_lines,
+            app_elements,
             line_decoration_layout,
             spacer_backgrounds,
             ghost_first_line,
@@ -5186,6 +5275,9 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             for placeholder in &mut prepaint.folded_lines.placeholders {
                 placeholder.paint(window, cx);
             }
+            if let Some(element) = prepaint.app_elements.line_end.as_mut() {
+                element.paint(window, cx);
+            }
 
             // Paint blinking cursors (shared blink state for all carets)
             if focused && show_cursor {
@@ -5256,6 +5348,11 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
 
         for mark in std::mem::take(&mut prepaint.gutter_decorations) {
             window.paint_quad(mark);
+        }
+
+        // (chat) The app's spacer rows and gutter slots, over the gutter.
+        for element in prepaint.app_elements.spacers.iter_mut().chain(prepaint.app_elements.gutter.iter_mut()) {
+            element.paint(window, cx);
         }
 
         // Paint fold icons (only visible on hover or for current line)
@@ -10787,6 +10884,7 @@ mod tests {
                     gutter_gap: LINE_NUMBER_RIGHT_MARGIN,
                     gutter_icon_width: px(0.),
                     gutter_decorations_width: px(0.),
+                    app_slot_widths: (px(0.), px(0.)),
                     ghost_lines: None,
                     spacer_rows: Vec::new(),
                     gutter_side: crate::Side::Left,
